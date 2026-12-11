@@ -74,12 +74,37 @@ export function mountActionMenu(actions: SelectionAction[]) {
         panel.style.cssText = "position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;height:auto;padding:4px;border:1px solid var(--border);border-radius:6px;background:var(--popover);color:var(--popover-foreground);box-shadow:0 4px 12px #0003;z-index:2147483647;min-width:180px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow-y:auto;";
         panel.hidden = true;
         let frame: number | undefined;
+        // BB recomputes the toolbar's anchor from the live selection, so opening the panel can move the toolbar.
+        // While the panel is open, the toolbar keeps the screen position it had when the trigger was pressed.
+        const wrapper = menu.closest<HTMLElement>("[data-radix-popper-content-wrapper]");
+        let locked: DOMRect | undefined;
+        const lockToolbar = () => {
+          if (locked || !wrapper) return;
+          remember(menu);
+          locked = wrapper.getBoundingClientRect();
+        };
+        const followToolbar = () => {
+          if (!locked || !wrapper) return;
+          const current = wrapper.getBoundingClientRect();
+          menu.style.translate = `${locked.left - current.left}px ${locked.top - current.top}px`;
+        };
+        const unlockToolbar = () => {
+          locked = undefined;
+          menu.style.translate = "";
+        };
+        const onViewportChange = (event: Event) => {
+          if (event.target instanceof Node && panel.contains(event.target)) return;
+          closePanel();
+        };
         const stopTracking = () => {
           if (frame !== undefined) window.cancelAnimationFrame(frame);
           frame = undefined;
+          window.removeEventListener("scroll", onViewportChange, true);
+          window.removeEventListener("resize", onViewportChange);
         };
         const placePanel = () => {
           if (panel.hidden || !menu.isConnected) { stopTracking(); return; }
+          followToolbar();
           const rect = row.querySelector("button")!.getBoundingClientRect();
           const box = panel.getBoundingClientRect();
           panel.style.left = `${Math.max(8, Math.min(rect.right - box.width, window.innerWidth - box.width - 8))}px`;
@@ -89,6 +114,7 @@ export function mountActionMenu(actions: SelectionAction[]) {
         cleanups.set(menu, stopTracking);
         const row = addButton("⋯", () => {
           if (!panel.hidden) { closePanel(); return; }
+          lockToolbar();
           panel.hidden = false;
           if (panel.showPopover) panel.showPopover();
           const nativeStyle = getComputedStyle(feedback?.button ?? native!.button!);
@@ -101,11 +127,14 @@ export function mountActionMenu(actions: SelectionAction[]) {
           panel.style.color = toolbarStyle.color;
           panel.style.borderColor = toolbarStyle.borderColor;
           placePanel();
+          window.addEventListener("scroll", onViewportChange, true);
+          window.addEventListener("resize", onViewportChange);
           row.querySelector("button")?.setAttribute("aria-expanded", "true");
           panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
         });
         row.style.order = String(actions.length + 1);
         const trigger = row.querySelector("button") as HTMLButtonElement;
+        trigger.addEventListener("pointerdown", () => { if (panel.hidden) { locked = undefined; lockToolbar(); } });
         trigger.textContent = "";
         trigger.style.justifyContent = "center";
         trigger.style.minWidth = "24px";
@@ -126,6 +155,7 @@ export function mountActionMenu(actions: SelectionAction[]) {
         row.querySelector("button")?.setAttribute("aria-expanded", "false");
         const closePanel = () => {
           stopTracking();
+          unlockToolbar();
           if (panel.hidePopover && !panel.hidden) panel.hidePopover();
           panel.hidden = true;
           row.querySelector("button")?.setAttribute("aria-expanded", "false");

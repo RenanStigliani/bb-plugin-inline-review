@@ -103,3 +103,27 @@ it("has no leading divider when the native action is hidden and More is availabl
   expect(visibleSeparators(moreRow)).toHaveLength(1);
   expect(elements.root.querySelector('[role="menu"] > span')).toBeNull();
 });
+
+it("keeps the toolbar in place while the More panel is open", () => {
+  const elements = menu();
+  dispose = mountActionMenu(defaultActions);
+  const wrapper = elements.root.parentElement!;
+  const more = elements.root.querySelector<HTMLButtonElement>('[aria-label="More actions"]')!;
+  let left = 10;
+  let top = 700;
+  wrapper.getBoundingClientRect = () => ({ left, top }) as DOMRect;
+  const frames: FrameRequestCallback[] = [];
+  const requestFrame = window.requestAnimationFrame;
+  window.requestAnimationFrame = (callback) => frames.push(callback);
+  try {
+    more.click();
+    left = 150;
+    top = 680;
+    frames.shift()!(0);
+    expect(elements.root.style.translate).toBe("-140px 20px");
+    more.click();
+    expect(elements.root.style.translate).toBe("");
+  } finally {
+    window.requestAnimationFrame = requestFrame;
+  }
+});
