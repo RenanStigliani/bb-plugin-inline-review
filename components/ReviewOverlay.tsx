@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  experimental_Icon as Icon,
   useBbContext,
   useRealtime,
   useRpc,
@@ -17,7 +18,7 @@ import {
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import type { rpcContract } from "../contract";
-import { defaultActions, type SelectionAction } from "../lib/actions";
+import { actionIcon, defaultActions, type SelectionAction } from "../lib/actions";
 import { mountActionMenu } from "../lib/action-menu";
 import { reviewEditorStore } from "../lib/editor-store";
 import { reviewHighlights } from "../lib/review-highlights";
@@ -119,20 +120,55 @@ export function ReviewOverlay(_props: ExperimentalAppOverlayProps) {
   useRealtime("actions-changed", () => {
     void rpc.call("getActions", {}).then(setActions).catch(() => {});
   });
-  useEffect(() => mountActionMenu(actions), [actions]);
+  // The selection toolbar is plain DOM owned by BB, so it copies icons from this hidden React-rendered set.
+  const iconSprite = useRef<HTMLDivElement>(null);
+  useEffect(() => mountActionMenu(actions, (action) => {
+    const icon = iconSprite.current?.querySelector(`[data-icon-for="${CSS.escape(action.id)}"] > svg`);
+    return icon ? icon.cloneNode(true) as Element : null;
+  }), [actions]);
+  const sprite = (
+    <div ref={iconSprite} hidden data-inline-review-icons="">
+      {actions.map((action) => actionIcon(action)
+        ? <span key={action.id} data-icon-for={action.id}><Icon name={actionIcon(action)} className="size-3.5 text-muted-foreground" aria-hidden="true" /></span>
+        : null)}
+    </div>
+  );
   const directInvocation = useRef<string | null>(null);
   useEffect(() => {
-    if (request?.mode !== "create" || request.action?.behavior !== "send") return;
+    if (request?.mode !== "create" || !request.action || request.action.behavior === "modal") return;
     if (directInvocation.current === request.selection.invocationId) return;
     directInvocation.current = request.selection.invocationId;
-    void rpc.call("sendSelectionAction", { actionId: request.action.id, selection: request.selection })
+    const { action, selection } = request;
+    const finish = () => {
+      if (reviewEditorStore.getSnapshot() === request) reviewEditorStore.close();
+    };
+    if (action.behavior === "add") {
+      void rpc.call("addAnnotation", {
+        threadId: selection.message.threadId,
+        ...selection,
+        feedback: { kind: "comment", body: action.instruction },
+      })
+        .then((draft) => {
+          reviewHighlights.setDraft(draft);
+          toast.success("Feedback added.");
+        })
+        .catch((error: unknown) => {
+          reviewHighlights.cancelSelection(selection.invocationId);
+          toast.error("Could not save feedback", {
+            description: error instanceof Error ? error.message : String(error),
+          });
+        })
+        .finally(finish);
+      return;
+    }
+    void rpc.call("sendSelectionAction", { actionId: action.id, selection })
       .then((result) => toast.success(`Feedback submitted (${result.delivery}).`))
       .catch((error: unknown) => toast.error("Could not send feedback", {
         description: error instanceof Error ? error.message : String(error),
       }))
       .finally(() => {
-        reviewHighlights.cancelSelection(request.selection.invocationId);
-        if (reviewEditorStore.getSnapshot() === request) reviewEditorStore.close();
+        reviewHighlights.cancelSelection(selection.invocationId);
+        finish();
       });
   }, [request, rpc]);
   const { threadId: visibleThreadId } = useBbContext();
@@ -180,9 +216,9 @@ export function ReviewOverlay(_props: ExperimentalAppOverlayProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [request, busy]);
 
-  if (!request || (request.mode === "create" && request.action?.behavior === "send")) return null;
+  if (!request || (request.mode === "create" && request.action && request.action.behavior !== "modal")) return sprite;
 
-  return createPortal(
+  return <>{sprite}{createPortal(
     <section
       data-bb-plugin="inline-review-local"
       ref={editorRef}
@@ -268,5 +304,5 @@ export function ReviewOverlay(_props: ExperimentalAppOverlayProps) {
       />
     </section>,
     document.body,
-  );
+  )}</>;
 }

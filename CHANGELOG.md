@@ -5,7 +5,11 @@ All notable changes to Inline Review are documented here.
 ## [Unreleased]
 
 - Keep the selection toolbar in place while the More (⋯) menu is open.
-- Make the action grips in Selection actions settings visible, and reorder actions by dragging a grip. The arrow keys also move a focused grip.
+- Reorder selection actions with the same animated drag handles as BB's own settings. The up and down buttons are removed. Keyboard users press Space on a handle and move with the arrow keys.
+- Choose an icon for each selection action.
+- Put the cursor at the end of prefilled instructions in the feedback editor.
+- Add the **Add to feedback** option for custom actions. It saves the instruction as a comment in the feedback draft without opening the editor or sending.
+- Replace the built-in Feedback action with **Quote**, a custom action that opens an empty feedback box. Saved settings convert automatically. Instructions are optional for actions that open the feedback box.
 
 ## [1.1.0] - 2026-11-02
 

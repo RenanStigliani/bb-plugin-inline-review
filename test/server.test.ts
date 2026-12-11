@@ -32,6 +32,9 @@ async function setup(
     get harness() {
       return host.harness;
     },
+    get bb() {
+      return host.bb;
+    },
     call,
     send,
     reload: async () => {
@@ -185,6 +188,7 @@ describe("draft RPC", () => {
         /^@\//,
         /^@hugeicons\//,
         /^@radix-ui\//,
+        /^@dnd-kit\//,
         /^(class-variance-authority|clsx|tailwind-merge|vaul)$/,
       ],
     });
@@ -244,5 +248,39 @@ it("rejects blank instructions, duplicate IDs and missing built-in actions", asy
   const actions = result(await h.call("getActions", {}));
   expect((await h.call("saveActions", { actions: actions.slice(1) })).ok).toBe(false);
   expect((await h.call("saveActions", { actions: [...actions, actions[0]] })).ok).toBe(false);
-  expect((await h.call("saveActions", { actions: actions.map((action: any) => action.id === "agree" ? { ...action, instruction: " " } : action) })).ok).toBe(false);
+  const blank = (behavior: string) => actions.map((action: any) => action.id === "agree" ? { ...action, instruction: " ", behavior } : action);
+  expect((await h.call("saveActions", { actions: blank("add") })).ok).toBe(false);
+  expect((await h.call("saveActions", { actions: blank("send") })).ok).toBe(false);
+  expect((await h.call("saveActions", { actions: blank("modal") })).ok).toBe(true);
+});
+
+it("turns the saved built-in Feedback action into the Quote custom action", async () => {
+  const h = await setup();
+  const saved = [
+    { id: "feedback", kind: "feedback", label: "Feedback", instruction: "", placement: "inline", behavior: "modal" },
+    { id: "native", kind: "native", label: "Add to chat", instruction: "", placement: "more", behavior: "modal" },
+  ];
+  await h.bb.storage.kv.set("selection-actions", saved);
+  expect(result(await h.call("getActions", {}))).toEqual([
+    { id: "quote", kind: "custom", label: "Quote", instruction: "", placement: "inline", behavior: "modal", icon: "MessageSquare" },
+    saved[1],
+  ]);
+});
+
+it("saves action icons", async () => {
+  const h = await setup();
+  const actions = result(await h.call("getActions", {}));
+  const icons = actions.map((action: any) => action.id === "quote" ? { ...action, icon: "Star" } : action.id === "agree" ? { ...action, icon: "" } : action);
+  expect(result(await h.call("saveActions", { actions: icons }))).toEqual(icons);
+  await h.reload();
+  expect(result(await h.call("getActions", {}))).toEqual(icons);
+});
+
+it("keeps spaces around custom instructions", async () => {
+  const h = await setup();
+  const actions = result(await h.call("getActions", {}));
+  const spaced = actions.map((action: any) => action.id === "agree" ? { ...action, instruction: "  Also check " } : action);
+  await h.call("saveActions", { actions: spaced });
+  await h.reload();
+  expect(result(await h.call("getActions", {})).find((action: any) => action.id === "agree").instruction).toBe("  Also check ");
 });

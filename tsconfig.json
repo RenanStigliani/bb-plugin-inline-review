@@ -29,6 +29,7 @@
     "hooks",
     "contract.ts",
     "test",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "jsx-global.d.ts"
   ]
 }

@@ -21,8 +21,17 @@ export function AnnotationEditor({
 
   useEffect(() => {
     let queued: number | undefined;
+    let caretPlaced = false;
     const focusFeedback = () => {
-      textareaRef.current?.focus({ preventScroll: true });
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      // Prefilled text is usually a start that the user continues, so the caret starts after it.
+      if (caretPlaced) return;
+      caretPlaced = true;
+      const end = textarea.value.length;
+      textarea.setSelectionRange(end, end);
+      textarea.scrollTop = textarea.scrollHeight;
     };
     const queueFocusCheck = () => {
       window.clearTimeout(queued);

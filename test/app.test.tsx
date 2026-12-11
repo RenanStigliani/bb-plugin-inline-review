@@ -376,7 +376,7 @@ it("saves the comment before Send Now sends the draft", async () => {
   }
 });
 
-it("reorders settings by dragging the grip and saves the edited actions", async () => {
+it("reorders settings with the drag handle and saves the edited actions", async () => {
   const { defaultActions } = await import("../lib/actions");
   const { fireEvent } = await import("@testing-library/react");
   const { default: userEvent } = await import("@testing-library/user-event");
@@ -387,19 +387,65 @@ it("reorders settings by dragging the grip and saves the edited actions", async 
     saveActions: (input: unknown) => { saved = input; return (input as { actions: typeof defaultActions }).actions; },
   } });
   try {
-    const grip = await screen.findByRole("button", { name: "Drag Agree" });
+    const handle = await screen.findByRole("button", { name: "Reorder Agree" });
     screen.getAllByRole("listitem").forEach((row, index) => {
-      row.getBoundingClientRect = () => ({ top: index * 100, height: 100 }) as DOMRect;
+      row.getBoundingClientRect = () => ({ top: index * 100, bottom: index * 100 + 90, left: 0, right: 400, width: 400, height: 90, x: 0, y: index * 100, toJSON() {} }) as DOMRect;
     });
-    fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: 250 });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 120 });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 10 });
-    fireEvent.pointerUp(grip, { pointerId: 1, clientY: 10 });
+    handle.focus();
+    await act(async () => { fireEvent.keyDown(handle, { code: "Space", key: " " }); });
+    // dnd-kit measures the rows in a later frame after the drag starts.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await act(async () => { fireEvent.keyDown(document.activeElement!, { code: "ArrowUp", key: "ArrowUp" }); });
+    await act(async () => { fireEvent.keyDown(document.activeElement!, { code: "Space", key: " " }); });
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole("combobox", { name: "Display Agree" }), "inline");
     await user.selectOptions(screen.getByRole("combobox", { name: "Behavior Agree" }), "send");
     await user.click(screen.getByRole("button", { name: "Save actions" }));
-    await waitFor(() => expect(saved).toMatchObject({ actions: [{ id: "agree", placement: "inline", behavior: "send" }, { id: "native" }, { id: "feedback" }, { id: "new-thread" }, { id: "parallel" }] }));
+    await waitFor(() => expect(saved).toMatchObject({ actions: [{ id: "native" }, { id: "agree", placement: "inline", behavior: "send" }, { id: "quote" }, { id: "new-thread" }, { id: "parallel" }] }));
+  } finally { slot.lifecycle.unmount(); }
+});
+
+it("chooses action icons in settings", async () => {
+  const { defaultActions } = await import("../lib/actions");
+  const { default: userEvent } = await import("@testing-library/user-event");
+  const app = await loadPluginApp(() => import("../app"));
+  let saved: unknown;
+  const slot = renderSlot(app.settingsSections[0], {}, { rpc: {
+    getActions: () => defaultActions,
+    saveActions: (input: unknown) => { saved = input; return (input as { actions: typeof defaultActions }).actions; },
+  } });
+  try {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Icon for Quote: MessageSquare" }));
+    await user.type(screen.getByRole("textbox", { name: "Search icons for Quote" }), "star");
+    await user.click(screen.getByRole("option", { name: "Star" }));
+    await user.click(screen.getByRole("button", { name: "Icon for Agree: Check" }));
+    await user.click(screen.getByRole("button", { name: "No icon" }));
+    await user.click(screen.getByRole("button", { name: "Save actions" }));
+    await waitFor(() => expect(saved).toMatchObject({ actions: expect.arrayContaining([
+      expect.objectContaining({ id: "quote", icon: "Star" }),
+      expect.objectContaining({ id: "agree", icon: "" }),
+    ]) }));
+  } finally { slot.lifecycle.unmount(); }
+});
+
+it("adds a custom instruction to the draft without opening the editor or sending", async () => {
+  const { queueSelectionAction, defaultActions } = await import("../lib/actions");
+  const app = await loadPluginApp(() => import("../app"));
+  const direct = vi.fn(() => ({ delivery: "queued" }));
+  const add = vi.fn((input: unknown) => ({ threadId: (input as { threadId: string }).threadId, overallFeedback: "", annotations: [], updatedAt: new Date().toISOString() }));
+  const slot = renderSlot(app.appOverlays[0], {}, { rpc: { getActions: () => defaultActions, sendSelectionAction: direct, addAnnotation: add } });
+  try {
+    queueSelectionAction({ ...defaultActions[2], instruction: "  Also check ", behavior: "add" });
+    await act(async () => app.messageActions[0].run({ threadId: "thread-1", message, selectedText: "exact passage", openPanel: vi.fn() }));
+    await waitFor(() => expect(add).toHaveBeenCalledOnce());
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({
+      threadId: "thread-1",
+      selectedText: "exact passage",
+      feedback: { kind: "comment", body: "  Also check " },
+    }));
+    expect(direct).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   } finally { slot.lifecycle.unmount(); }
 });
 
@@ -414,6 +460,13 @@ it("prefills custom instructions or sends directly according to the action", asy
     await act(async () => app.messageActions[0].run({ threadId: "thread-1", message, selectedText: "exact passage", openPanel: vi.fn() }));
     expect((screen.getByLabelText("Annotation feedback") as HTMLTextAreaElement).value).toBe("I agree, do this now.");
     expect(direct).not.toHaveBeenCalled();
+    act(() => reviewEditorStore.close());
+    queueSelectionAction({ ...defaultActions[2], instruction: "  Also check " });
+    await act(async () => app.messageActions[0].run({ threadId: "thread-1", message, selectedText: "exact passage", openPanel: vi.fn() }));
+    const prefilled = screen.getByLabelText("Annotation feedback") as HTMLTextAreaElement;
+    expect(prefilled.value).toBe("  Also check ");
+    await waitFor(() => expect(document.activeElement).toBe(prefilled));
+    expect([prefilled.selectionStart, prefilled.selectionEnd]).toEqual([13, 13]);
     act(() => reviewEditorStore.close());
     queueSelectionAction({ ...defaultActions[2], behavior: "send" });
     await act(async () => app.messageActions[0].run({ threadId: "thread-1", message, selectedText: "exact passage", openPanel: vi.fn() }));

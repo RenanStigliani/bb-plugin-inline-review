@@ -1,6 +1,15 @@
 import { queueSelectionAction, type SelectionAction } from "./actions";
 
-export function mountActionMenu(actions: SelectionAction[]) {
+/** Returns a new copy of the action's icon, or null when the action has no icon or the icon has not rendered yet. */
+export type ActionIconSource = (action: SelectionAction) => Element | null;
+
+/** Puts the action's icon and name into a button. */
+function fillActionButton(button: HTMLElement, action: SelectionAction, iconFor?: ActionIconSource) {
+  const icon = iconFor?.(action);
+  button.replaceChildren(...(icon ? [icon] : []), action.label);
+}
+
+export function mountActionMenu(actions: SelectionAction[], iconFor?: ActionIconSource) {
   const originals = new Map<HTMLElement, string>();
   const inserted = new Set<HTMLElement>();
   const initialized = new WeakSet<HTMLElement>();
@@ -15,8 +24,9 @@ export function mountActionMenu(actions: SelectionAction[]) {
       const entries = rows.map((row) => ({ row, button: row.querySelector<HTMLButtonElement>(":scope > button") }));
       if (!entries.length || entries.some(({ button }) => !button?.classList.contains("select-none"))) continue;
       const native = entries.find(({ button }) => button?.textContent?.trim() === "Add to chat");
-      const feedback = entries.find(({ button }) => button?.textContent?.trim() === "Feedback");
-      if (!native && !feedback) continue;
+      // The plugin's own message action. BB shows it in this toolbar, and every custom action runs through it.
+      const pluginEntry = entries.find(({ button }) => button?.textContent?.trim() === "Feedback");
+      if (!native && !pluginEntry) continue;
       initialized.add(menu);
       remember(menu);
       const more: { action: SelectionAction; run: () => void }[] = [];
@@ -26,7 +36,7 @@ export function mountActionMenu(actions: SelectionAction[]) {
         row.style.display = "flex";
         const button = document.createElement("button");
         button.type = "button";
-        button.className = feedback?.button?.className ?? native!.button!.className;
+        button.className = pluginEntry?.button?.className ?? native!.button!.className;
         button.textContent = label;
         button.addEventListener("mousedown", (event) => event.preventDefault());
         button.addEventListener("click", run);
@@ -35,29 +45,31 @@ export function mountActionMenu(actions: SelectionAction[]) {
         inserted.add(row);
         return row;
       };
-      const nativeRows = new Set([native?.row, feedback?.row]);
+      const nativeRows = new Set([native?.row, pluginEntry?.row]);
+      // The Add to chat and plugin rows that BB draws stay hidden. The plugin draws every action so each one can
+      // have its own icon. Clicks on the plugin's buttons go to the hidden buttons.
+      for (const row of nativeRows) {
+        if (!row) continue;
+        remember(row);
+        row.style.display = "none";
+      }
       actions.forEach((action, index) => {
-        const entry = action.kind === "native" ? native : action.kind === "feedback" ? feedback : undefined;
+        if (action.kind === "native" ? !native : !pluginEntry) return;
         const run = () => {
           if (action.kind === "native") native?.button?.click();
           else {
-            if (!feedback?.button) return;
+            if (!pluginEntry?.button) return;
             queueSelectionAction(action);
-            feedback.button.click();
+            pluginEntry.button.click();
           }
         };
-        let row = entry?.row;
-        if (!row && action.kind === "custom" && feedback) row = addButton(action.label, run);
-        if (!row) return;
-        remember(row);
-        row.style.order = String(index);
-        row.style.display = action.placement === "inline" ? "flex" : "none";
-        row.querySelectorAll<HTMLElement>(':scope > span[aria-hidden="true"]').forEach((separator) => {
-          remember(separator);
-          separator.style.display = "none";
-        });
-        if (action.placement === "inline") inlineCount += 1;
         if (action.placement === "more") more.push({ action, run });
+        if (action.placement !== "inline") return;
+        const row = addButton(action.label, run);
+        row.dataset.actionId = action.id;
+        row.style.order = String(index);
+        fillActionButton(row.querySelector("button")!, action, iconFor);
+        inlineCount += 1;
       });
       for (const { row } of entries) {
         if (!nativeRows.has(row)) {
@@ -117,7 +129,7 @@ export function mountActionMenu(actions: SelectionAction[]) {
           lockToolbar();
           panel.hidden = false;
           if (panel.showPopover) panel.showPopover();
-          const nativeStyle = getComputedStyle(feedback?.button ?? native!.button!);
+          const nativeStyle = getComputedStyle(pluginEntry?.button ?? native!.button!);
           panel.style.fontFamily = nativeStyle.fontFamily;
           panel.style.fontSize = nativeStyle.fontSize;
           panel.style.lineHeight = nativeStyle.lineHeight;
@@ -164,8 +176,8 @@ export function mountActionMenu(actions: SelectionAction[]) {
           const button = document.createElement("button");
           button.type = "button";
           button.setAttribute("role", "menuitem");
-          button.textContent = action.label;
-          button.style.cssText = "display:block;box-sizing:border-box;width:100%;text-align:left;padding:5px 8px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer;outline-offset:-2px;";
+          fillActionButton(button, action, iconFor);
+          button.style.cssText = "display:flex;align-items:center;gap:8px;box-sizing:border-box;width:100%;text-align:left;padding:5px 8px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer;outline-offset:-2px;";
           button.addEventListener("mouseenter", () => { button.style.background = "var(--muted)"; });
           button.addEventListener("mouseleave", () => { button.style.background = "transparent"; });
           button.addEventListener("mousedown", (event) => event.preventDefault());

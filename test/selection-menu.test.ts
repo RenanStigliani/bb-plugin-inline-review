@@ -28,33 +28,38 @@ function menu() {
   };
 }
 
+const actionRow = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-action-id="${id}"]`);
+
 describe("selection menu preferences", () => {
   it.each([
     [true, true], [false, true], [true, false], [false, false],
   ])("shows native=%s and feedback=%s without hiding other actions", (showNative, showFeedback) => {
     const elements = menu();
     dispose = mountSelectionMenuPreferences({ showNative, showFeedback, feedbackFirst: false });
-    expect(elements.native.style.display).toBe(showNative ? "flex" : "none");
-    expect(elements.feedback.style.display).toBe(showFeedback ? "flex" : "none");
+    expect(elements.native.style.display).toBe("none");
+    expect(elements.feedback.style.display).toBe("none");
+    expect(actionRow(elements.root, "native") !== null).toBe(showNative);
+    expect(actionRow(elements.root, "quote") !== null).toBe(showFeedback);
     expect(elements.root.style.display).toBe(showNative || showFeedback ? "" : "none");
   });
 
   it("puts Feedback first and restores styles when disabled", () => {
     const elements = menu();
     dispose = mountSelectionMenuPreferences({ showNative: true, showFeedback: true, feedbackFirst: true });
-    expect(elements.feedback.style.order).toBe("0");
-    expect(elements.native.style.order).toBe("1");
+    expect(actionRow(elements.root, "quote")!.style.order).toBe("0");
+    expect(actionRow(elements.root, "native")!.style.order).toBe("1");
     dispose();
-    expect(elements.feedback.style.order).toBe("");
-    expect(elements.native.style.order).toBe("");
+    expect(actionRow(elements.root, "quote")).toBeNull();
+    expect(elements.native.style.display).toBe("");
+    expect(elements.feedback.style.display).toBe("");
   });
 
   it("applies preferences to newly opened menus", async () => {
     dispose = mountSelectionMenuPreferences({ showNative: false, showFeedback: true, feedbackFirst: false });
     const elements = menu();
     await new Promise<void>((resolve) => queueMicrotask(resolve));
-    expect(elements.native.style.display).toBe("none");
-    expect(elements.feedback.querySelector("span")!.style.display).toBe("none");
+    expect(actionRow(elements.root, "native")).toBeNull();
+    expect(actionRow(elements.root, "quote")!.querySelector("span")).toBeNull();
   });
 
   it("leaves other popovers and message action bars unchanged", () => {
@@ -64,6 +69,32 @@ describe("selection menu preferences", () => {
   });
 });
 
+it("passes clicks on the plugin's Add to chat button to BB's hidden button", () => {
+  const elements = menu();
+  let clicked = 0;
+  elements.native.querySelector("button")!.addEventListener("click", () => { clicked += 1; });
+  dispose = mountActionMenu(defaultActions);
+  actionRow(elements.root, "native")!.querySelector("button")!.click();
+  expect(clicked).toBe(1);
+});
+
+it("shows each action's icon before its name", () => {
+  const elements = menu();
+  const iconFor = (action: { id: string }) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.dataset.icon = action.id;
+    return svg;
+  };
+  dispose = mountActionMenu(defaultActions.map((action) => action.id === "agree" ? { ...action, placement: "inline" as const } : action), iconFor);
+  const agree = actionRow(elements.root, "agree")!.querySelector("button")!;
+  expect(agree.textContent).toBe("Agree");
+  expect(agree.firstElementChild!.getAttribute("data-icon")).toBe("agree");
+  const quote = actionRow(elements.root, "quote")!.querySelector("button")!;
+  expect(quote.textContent).toBe("Quote");
+  expect(quote.querySelector("svg")).not.toBeNull();
+  const panelItem = Array.from(elements.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((button) => button.textContent === "Do in a new bb thread")!;
+  expect(panelItem.querySelector("svg")!.dataset.icon).toBe("new-thread");
+});
 
 it("adds custom actions and proxies overflow choices through the captured Feedback action", () => {
   const elements = menu();
@@ -89,6 +120,7 @@ it("adds custom actions and proxies overflow choices through the captured Feedba
   dispose();
   expect(elements.root.querySelector('[aria-label="More actions"]')).toBeNull();
   expect(elements.root.children).toHaveLength(2);
+  expect(elements.feedback.style.display).toBe("");
 });
 
 
@@ -96,7 +128,7 @@ it("has no leading divider when the native action is hidden and More is availabl
   const elements = menu();
   dispose = mountActionMenu(defaultActions.map((action) => ({ ...action, placement: action.id === "native" ? "hidden" : action.id === "agree" ? "inline" : action.placement })));
   const visibleSeparators = (row: HTMLElement) => Array.from(row.querySelectorAll<HTMLElement>(':scope > span[aria-hidden="true"]')).filter((separator) => separator.style.display !== "none");
-  expect(visibleSeparators(elements.feedback)).toHaveLength(0);
+  expect(visibleSeparators(actionRow(elements.root, "quote")!)).toHaveLength(0);
   const agreeRow = Array.from(elements.root.children).find((row) => row.querySelector(":scope > button")?.textContent === "Agree") as HTMLElement;
   expect(visibleSeparators(agreeRow)).toHaveLength(1);
   const moreRow = elements.root.querySelector('[aria-label="More actions"]')!.parentElement!;

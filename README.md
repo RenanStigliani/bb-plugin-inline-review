@@ -18,7 +18,7 @@ The two plugins have separate drafts and settings. Disabling the original preser
 
 ## Review a reply
 
-Select text in an assistant reply and choose **Feedback**. A compact editor opens near the passage, above BB's side panel.
+Select text in an assistant reply and choose **Quote**. A compact editor opens near the passage, above BB's side panel.
 
 - **Add** saves the comment in the thread's feedback draft. Enter also saves; Shift+Enter adds a line.
 - The airplane button saves the comment and sends the full feedback draft immediately.
@@ -30,9 +30,9 @@ Click the Feedback banner's header to expand or collapse the draft. You can edit
 
 Open **Settings → Installed plugins → Inline Review (Local) → Selection actions**.
 
-Drag the grips to reorder actions, or use the up and down buttons. Each action can appear on the main menu, under **More (⋯)**, or stay hidden. The native **Add to chat** and plugin **Feedback** actions are included.
+Drag an action by its handle to reorder it. With the keyboard, focus the handle, press Space, move with the arrow keys, and press Space again to drop. Each action can appear on the main menu, under **More (⋯)**, or stay hidden. Choose an icon from BB's built-in set for any action, including **Add to chat**. **Add to chat** is BB's own action and cannot be deleted. **Quote** is a custom action with no instructions, so it opens an empty feedback box. You can rename, change, or delete it like any other custom action.
 
-Choose **Add action** to create a custom label and instruction. Custom actions can open the feedback editor with the instruction filled in, or send it directly with the selected quote. Direct actions leave other saved feedback untouched. Choose **Save actions** to apply changes.
+Choose **Add action** to create a custom label and instruction. Custom actions can open the feedback editor with the instruction filled in, add the instruction to the feedback draft as a comment without opening the editor, or send it directly with the selected quote. Direct actions leave other saved feedback untouched. Choose **Save actions** to apply changes.
 
 Three examples are included under More: **Agree**, **Do in a new bb thread**, and **Dispatch to parallel workers**. These send instructions to the current agent; that agent carries out any request to create threads or workers.
 

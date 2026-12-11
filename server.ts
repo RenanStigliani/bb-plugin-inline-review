@@ -1,9 +1,9 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { draftSchema, rpcContract, type ReviewDraft } from "./contract";
-import { actionsSchema, defaultActions } from "./lib/actions";
+import { actionsSchema, defaultActions, migrateActions } from "./lib/actions";
 import { formatFeedback } from "./lib/format-feedback";
 export default function plugin(bb: BbPluginApi) {
-  const readActions = async () => actionsSchema.parse(await bb.storage.kv.get("selection-actions") ?? defaultActions);
+  const readActions = async () => actionsSchema.parse(migrateActions(await bb.storage.kv.get("selection-actions") ?? defaultActions));
   const locks = new Map<string, Promise<unknown>>();
   const key = (threadId: string) => `draft:${threadId}`;
   const empty = (threadId: string): ReviewDraft => ({
