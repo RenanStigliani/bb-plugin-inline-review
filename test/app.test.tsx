@@ -376,7 +376,7 @@ it("saves the comment before Send Now sends the draft", async () => {
   }
 });
 
-it("reorders settings by drag and drop and saves the edited actions", async () => {
+it("reorders settings by dragging the grip and saves the edited actions", async () => {
   const { defaultActions } = await import("../lib/actions");
   const { fireEvent } = await import("@testing-library/react");
   const { default: userEvent } = await import("@testing-library/user-event");
@@ -388,11 +388,13 @@ it("reorders settings by drag and drop and saves the edited actions", async () =
   } });
   try {
     const grip = await screen.findByRole("button", { name: "Drag Agree" });
-    const target = screen.getByRole("button", { name: "Drag Add to chat" }).closest("li")!;
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
-    fireEvent.dragStart(grip, { dataTransfer });
-    fireEvent.dragOver(target, { dataTransfer });
-    fireEvent.drop(target, { dataTransfer });
+    screen.getAllByRole("listitem").forEach((row, index) => {
+      row.getBoundingClientRect = () => ({ top: index * 100, height: 100 }) as DOMRect;
+    });
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: 250 });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 120 });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 10 });
+    fireEvent.pointerUp(grip, { pointerId: 1, clientY: 10 });
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole("combobox", { name: "Display Agree" }), "inline");
     await user.selectOptions(screen.getByRole("combobox", { name: "Behavior Agree" }), "send");

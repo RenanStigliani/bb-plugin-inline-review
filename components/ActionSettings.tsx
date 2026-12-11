@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { experimental_Icon as Icon, useRpc } from "@get-bb/plugin-sdk/app";
+import { useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "../contract";
 import { type SelectionAction } from "../lib/actions";
@@ -11,7 +11,8 @@ export function ActionSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
-  const dragged = useRef<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const rows = useRef(new Map<string, HTMLLIElement>());
   useEffect(() => {
     let active = true;
     void rpc.call("getActions", {}).then((next) => { if (active) setActions(next); })
@@ -20,12 +21,27 @@ export function ActionSettings() {
   }, [rpc]);
   const change = (next: SelectionAction[]) => { setActions(next); setDirty(true); setError(""); };
   const move = (id: string, target: number) => {
+    setActions((current) => {
+      if (!current) return current;
+      const index = current.findIndex((action) => action.id === id);
+      if (index < 0 || target < 0 || target >= current.length || index === target) return current;
+      const next = [...current];
+      next.splice(target, 0, next.splice(index, 1)[0]);
+      setDirty(true);
+      setError("");
+      return next;
+    });
+  };
+  // The target index is the number of other rows whose middle is above the pointer.
+  const dragTo = (id: string, y: number) => {
     if (!actions) return;
-    const next = [...actions];
-    const index = next.findIndex((action) => action.id === id);
-    if (index < 0 || target < 0 || target >= next.length || index === target) return;
-    next.splice(target, 0, next.splice(index, 1)[0]);
-    change(next);
+    const target = actions.filter((action) => {
+      const row = action.id === id ? undefined : rows.current.get(action.id);
+      if (!row) return false;
+      const box = row.getBoundingClientRect();
+      return box.top + box.height / 2 < y;
+    }).length;
+    move(id, target);
   };
   const patch = (id: string, value: Partial<SelectionAction>) => {
     if (actions) change(actions.map((action) => action.id === id ? { ...action, ...value } : action));
@@ -37,14 +53,28 @@ export function ActionSettings() {
       <p className="text-muted-foreground">Drag the grip to reorder actions. More puts an action behind the three-dot button. Instructions go to the current agent with the selected passage.</p>
       <ol className="space-y-3">
         {actions.map((action, index) => (
-          <li key={action.id} className="rounded-lg border border-border p-3 space-y-2"
-            onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
-            onDrop={(event) => { event.preventDefault(); if (!busy && dragged.current) move(dragged.current, index); dragged.current = null; }}>
+          <li key={action.id} ref={(row) => { if (row) rows.current.set(action.id, row); else rows.current.delete(action.id); }}
+            className={`rounded-lg border p-3 space-y-2 ${dragging === action.id ? "border-primary bg-muted/50 shadow-md" : "border-border"}`}>
             <div className="flex items-center gap-2">
-              <button type="button" draggable={!busy} disabled={busy} aria-label={`Drag ${action.label}`} className="cursor-grab p-1 text-muted-foreground"
-                onDragStart={(event) => { dragged.current = action.id; event.dataTransfer.setData("text/plain", action.id); event.dataTransfer.effectAllowed = "move"; }}
-                onDragEnd={() => { dragged.current = null; }}>
-                <Icon name="GripVertical" className="size-4" aria-hidden="true" />
+              <button type="button" disabled={busy} aria-label={`Drag ${action.label}`} title="Drag to reorder, or use the arrow keys"
+                className={`touch-none select-none p-1 text-muted-foreground ${dragging === action.id ? "cursor-grabbing" : "cursor-grab"}`}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.preventDefault();
+                  event.currentTarget.setPointerCapture?.(event.pointerId);
+                  setDragging(action.id);
+                }}
+                onPointerMove={(event) => { if (dragging === action.id) dragTo(action.id, event.clientY); }}
+                onPointerUp={() => setDragging(null)}
+                onPointerCancel={() => setDragging(null)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  move(action.id, index + (event.key === "ArrowUp" ? -1 : 1));
+                }}>
+                <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden="true">
+                  {[3, 8, 13].flatMap((y) => [6, 10].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.3" />))}
+                </svg>
               </button>
               <span className="flex-1 font-medium">{action.label || "New action"}</span>
               <Button size="sm" variant="ghost" disabled={busy || index === 0} aria-label={`Move ${action.label} up`} onClick={() => move(action.id, index - 1)}>↑</Button>

@@ -4,6 +4,9 @@ All notable changes to Inline Review are documented here.
 
 ## [Unreleased]
 
+- Keep the selection toolbar in place while the More (⋯) menu is open.
+- Make the action grips in Selection actions settings visible, and reorder actions by dragging a grip. The arrow keys also move a focused grip.
+
 ## [1.1.0] - 2026-11-02
 
 - Add custom selection actions with editable instructions, drag-and-drop ordering, and main-menu or overflow placement.
